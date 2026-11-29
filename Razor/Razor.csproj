@@ -1712,6 +1712,7 @@
     <Analyzer Include="..\packages\Microsoft.CodeAnalysis.Analyzers.3.11.0\analyzers\dotnet\cs\Microsoft.CodeAnalysis.CSharp.Analyzers.dll" />
   </ItemGroup>
   <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
+  <Import Project="LinuxResources.targets" Condition="'$(UseLinuxLegacyResources)' == 'true'" />
   <PropertyGroup>
     <ProtoBufNet_ProtoCompile>true</ProtoBufNet_ProtoCompile>
   </PropertyGroup>

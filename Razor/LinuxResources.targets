@@ -1,0 +1,15 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Target Name="GenerateLinuxLegacyResources" AfterTargets="CreateManifestResourceNames" BeforeTargets="CoreResGen" Condition="'$(UseLinuxLegacyResources)' == 'true'">
+    <ItemGroup>
+      <_LinuxResx Include="@(EmbeddedResource)" Condition="'%(EmbeddedResource.Extension)' == '.resx'" />
+    </ItemGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)linux-resources" />
+    <Exec EnvironmentVariables="MONO_PATH=$(MSBuildProjectDirectory)/../bin/x64/$(Configuration)" IgnoreStandardErrorWarningFormat="true" Condition="'@(_LinuxResx)' != ''" Command="mono --config &quot;$(MSBuildProjectDirectory)/../mono-build.config&quot; /usr/lib/mono/4.5/resgen.exe &quot;%(_LinuxResx.FullPath)&quot; &quot;$(IntermediateOutputPath)linux-resources/%(_LinuxResx.ManifestResourceName).resources&quot;" />
+    <ItemGroup>
+      <EmbeddedResource Update="@(_LinuxResx)">
+        <GenerateResource>false</GenerateResource>
+        <OutputResource>$(IntermediateOutputPath)linux-resources/%(EmbeddedResource.ManifestResourceName).resources</OutputResource>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+</Project>

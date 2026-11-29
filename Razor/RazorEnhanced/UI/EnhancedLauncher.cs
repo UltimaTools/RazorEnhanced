@@ -302,8 +302,16 @@ namespace RazorEnhanced.UI
 
         private void CuoClient_Click(object sender, EventArgs e)
         {
-            this.openclientlocation.FileName = "ClassicUO.exe";
-            this.openclientlocation.Filter = "Executable Files|ClassicUO.exe|Executable Files|*.exe";
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                this.openclientlocation.FileName = string.Empty;
+                this.openclientlocation.Filter = "All files|*";
+            }
+            else
+            {
+                this.openclientlocation.FileName = "ClassicUO.exe";
+                this.openclientlocation.Filter = "Executable Files|ClassicUO.exe|Executable Files|*.exe";
+            }
             openclientlocation.RestoreDirectory = true;
             if (openclientlocation.ShowDialog(this) == DialogResult.OK)
             {
