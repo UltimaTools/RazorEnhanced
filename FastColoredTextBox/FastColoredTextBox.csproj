@@ -166,8 +166,9 @@
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Target Name="LinuxCompleteStrongName" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(UseLinuxLegacyResources)' == 'true'">
-    <Exec Command="mono --config &quot;$(MSBuildProjectDirectory)/../mono-build.config&quot; /usr/lib/mono/4.5/sn.exe -R &quot;$(TargetPath)&quot; &quot;$(MSBuildProjectDirectory)/FCTB_key.snk&quot;" />
-    <Exec Command="mono --config &quot;$(MSBuildProjectDirectory)/../mono-build.config&quot; /usr/lib/mono/4.5/sn.exe -vf &quot;$(TargetPath)&quot;" />
+    <Error Condition="'$(MonoExecutable)' == '' Or !Exists('$(MonoExecutable)') Or '$(MonoSnExe)' == '' Or !Exists('$(MonoSnExe)')" Text="MonoExecutable and MonoSnExe must identify installed Mono tools; use build-linux.sh." />
+    <Exec Command="&quot;$(MonoExecutable)&quot; --config &quot;$(MSBuildProjectDirectory)/../mono-build.config&quot; &quot;$(MonoSnExe)&quot; -R &quot;$(TargetPath)&quot; &quot;$(MSBuildProjectDirectory)/FCTB_key.snk&quot;" />
+    <Exec Command="&quot;$(MonoExecutable)&quot; --config &quot;$(MSBuildProjectDirectory)/../mono-build.config&quot; &quot;$(MonoSnExe)&quot; -vf &quot;$(TargetPath)&quot;" />
   </Target>
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
        Other similar extension points exist, see Microsoft.Common.targets.

@@ -13,25 +13,27 @@ class LauncherTest(unittest.TestCase):
         source = os.environ.get('CLASSICUO_NUMERICS_FIXTURE')
         if not source:
             self.skipTest('set CLASSICUO_NUMERICS_FIXTURE to the unmodified ClassicUO System.Numerics.dll')
-        libs = ROOT / 'bin/x64/Debug'
+        libs = pathlib.Path(os.environ.get('RAZOR_NUMERIC_LIB_DIR', str(ROOT / 'bin/x64/Debug')))
         with tempfile.TemporaryDirectory(prefix='numeric-fixture-') as root:
             fixture = pathlib.Path(root)
             exe = fixture / 'numeric-diagnostic.exe'
-            subprocess.run(['mono', '--config', str(ROOT / 'mono-build.config'), '/usr/lib/mono/4.5/mcs.exe',
+            subprocess.run(['bash', str(ROOT / 'mono-tools.sh'), 'mcs',
                             '-r:' + str(libs / 'IronPython.dll'), '-r:' + str(libs / 'Microsoft.Scripting.dll'),
                             '-r:' + str(libs / 'Microsoft.Dynamic.dll'), '-out:' + str(exe), str(ROOT / 'numeric_diagnostic.cs')], check=True)
             shutil.copyfile(source, fixture / 'System.Numerics.dll')
             env = dict(os.environ, MONO_PATH=str(fixture) + os.pathsep + str(libs))
-            cmd = ['mono', '--config', str(ROOT / 'mono-build.config'), str(exe), str(libs), str(fixture)]
+            cmd = ['bash', str(ROOT / 'mono-tools.sh'), 'run', str(exe), str(libs), str(fixture)]
             bad = subprocess.run(cmd, env=env, text=True, capture_output=True)
             self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
             self.assertIn(str(fixture / 'System.Numerics.dll'), bad.stdout)
             self.assertIn('ReadOnlySpan', bad.stderr)
             self.assertIn('get_Item', bad.stderr)
-            self.assertIn('MSCORLIB /usr/lib/mono/', bad.stdout)
+            core = next(line.removeprefix('MSCORLIB ') for line in bad.stdout.splitlines() if line.startswith('MSCORLIB '))
+            self.assertEqual(pathlib.Path(core).name.lower(), 'mscorlib.dll')
+            self.assertFalse(pathlib.Path(core).is_relative_to(fixture))
             (fixture / 'System.Numerics.dll').unlink()
             good = subprocess.run(cmd, env=env, text=True, capture_output=True, check=True)
-            self.assertIn('/usr/lib/mono/', good.stdout)
+            self.assertIn('MSCORLIB ' + core, good.stdout)
             self.assertIn('2904566157', good.stdout)
             self.assertIn('4294967295', good.stdout)
             self.assertIn('2904566157', (fixture / 'numeric.json').read_text())

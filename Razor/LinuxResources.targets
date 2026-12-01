@@ -3,8 +3,9 @@
     <ItemGroup>
       <_LinuxResx Include="@(EmbeddedResource)" Condition="'%(EmbeddedResource.Extension)' == '.resx'" />
     </ItemGroup>
+    <Error Condition="'$(MonoExecutable)' == '' Or !Exists('$(MonoExecutable)') Or '$(MonoResgenExe)' == '' Or !Exists('$(MonoResgenExe)')" Text="MonoExecutable and MonoResgenExe must identify installed Mono tools; use build-linux.sh." />
     <MakeDir Directories="$(IntermediateOutputPath)linux-resources" />
-    <Exec EnvironmentVariables="MONO_PATH=$(MSBuildProjectDirectory)/../bin/x64/$(Configuration)" IgnoreStandardErrorWarningFormat="true" Condition="'@(_LinuxResx)' != ''" Command="mono --config &quot;$(MSBuildProjectDirectory)/../mono-build.config&quot; /usr/lib/mono/4.5/resgen.exe &quot;%(_LinuxResx.FullPath)&quot; &quot;$(IntermediateOutputPath)linux-resources/%(_LinuxResx.ManifestResourceName).resources&quot;" />
+    <Exec EnvironmentVariables="MONO_PATH=$(OutDir)" IgnoreStandardErrorWarningFormat="true" Condition="'@(_LinuxResx)' != ''" Command="&quot;$(MonoExecutable)&quot; --config &quot;$(MSBuildProjectDirectory)/../mono-build.config&quot; &quot;$(MonoResgenExe)&quot; &quot;%(_LinuxResx.FullPath)&quot; &quot;$(IntermediateOutputPath)linux-resources/%(_LinuxResx.ManifestResourceName).resources&quot;" />
     <ItemGroup>
       <EmbeddedResource Update="@(_LinuxResx)">
         <GenerateResource>false</GenerateResource>
