@@ -3,15 +3,14 @@
 This is an experimental Linux build, not a release. A user confirmed that the launcher, ClassicUO and Razor's interface opened together with the local configuration below; gameplay hooks, macros and scripts have not been validated.
 It requires Python 3, .NET SDK 10, Mono with `sn.exe`, `resgen.exe`, WinForms and libgdiplus, and network access to `api.nuget.org`.
 
-From this directory:
+Restore packages separately when needed, then close Razor and ClassicUO before rebuilding the normal output:
 
 ```sh
 python3 restore_linux.py
-dotnet msbuild Razor.Linux.sln -t:Rebuild \
-  -p:UseLinuxLegacyResources=true -p:Configuration=Debug -p:Platform=x64 \
-  -p:FrameworkPathOverride="$PWD/packages/Microsoft.NETFramework.ReferenceAssemblies.net472.1.0.3/build/.NETFramework/v4.7.2" \
-  -p:UseSharedCompilation=false
+bash build-linux.sh
 ```
+
+The script works from any working directory and creates a fresh temporary intermediates directory independent of `TEMP`. It prints and retains that directory for diagnostics. The default output is `bin/x64/Debug`, used by `start-razor.sh`; pass an explicit output directory to isolate the build instead. Restore is never automatic.
 
 The `UseLinuxLegacyResources` switch is experimental. It uses local `mono-build.config`, `/usr/lib/mono/4.5/resgen.exe` and `/usr/lib/mono/4.5/sn.exe`; paths and native library names must exist on the host. The keyed FastColoredTextBox project delay-signs during compilation and immediately completes and checks its signature using the existing project key. A build failure must not be used as an artifact.
 
