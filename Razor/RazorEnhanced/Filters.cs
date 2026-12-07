@@ -372,6 +372,30 @@ namespace RazorEnhanced
         private static int m_autoremountedelay;
         private static int m_autoremountserial;
 
+        // The mount serial is persisted between sessions and is not guaranteed to
+        // name something the player can use: a pet left in a house, an ethereal
+        // locked down in a bag, one in a bank box, or a serial the shard has since
+        // handed to a different object.  The server refuses those — a pet must be
+        // adjacent, an ethereal must be on your person — and a client that asks
+        // again once a second, forever, looks exactly like packet hacking: that is
+        // a ban, not a bug report.  So the agent only asks when the server can
+        // accept it, and backs off when a request is ignored instead of hammering
+        // the serial.
+
+        // A pet mount must be less than 2 tiles away (2 tiles is refused in every
+        // direction), so adjacency is the only distance worth asking from.
+        // Chebyshev (Utility.Distance), because UO's in-range test is a square: a
+        // diagonal neighbour counts as 1 tile.
+        private const int RemountReachTiles = 1;
+        private const int RemountPollMs = 250;
+        private const int RemountBackoffIncrementMs = 1000;
+        private const int RemountMaxBackoffMs = 8000;
+        private const int RemountErrorPauseMs = 1000;
+
+        private static DateTime m_nextAllowedRemountTime = DateTime.MinValue;
+        private static int m_consecutiveRemountRefusals;
+        private static int m_loggedUnreachableSerial;
+
         internal static int AutoRemountDelay
         {
             get { return m_autoremountdelay; }
@@ -413,6 +437,32 @@ namespace RazorEnhanced
 
         internal static void RemountAutoRun()
         {
+            while (Client.Running && m_AutoModeRemount)
+            {
+                try
+                {
+                    RemountStep();
+                    Thread.Sleep(RemountPollMs);
+                }
+                catch (ThreadAbortException)
+                {
+                    // Thread.Abort() from ScriptTimer.Stop()
+                    return;
+                }
+                catch (ThreadInterruptedException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Utility.Logger.Debug(ex, "AutoRemount: step failed");
+                    Thread.Sleep(RemountErrorPauseMs);
+                }
+            }
+        }
+
+        private static void RemountStep()
+        {
             if (World.Player == null)
                 return;
 
@@ -426,23 +476,139 @@ namespace RazorEnhanced
                 return;
 
             if (World.Player.GetItemOnLayer(Layer.Mount) != null)   // Gia su mount
+            {
+                ClearRemountBackoff();
+                return;
+            }
+
+            if (DateTime.UtcNow < m_nextAllowedRemountTime)
                 return;
 
             Assistant.Item etheralMount = Assistant.World.FindItem(m_autoremountserial);
             if (etheralMount != null && etheralMount.Serial.IsItem)
             {
+                if (!CanUseMountItem(etheralMount, out string reason))
+                {
+                    LogMountWait(m_autoremountserial, reason);
+                    return;
+                }
+
                 Items.UseItem(m_autoremountserial);
                 Thread.Sleep(m_autoremountedelay);
+                TallyRemountResult(m_autoremountserial);
+                return;
             }
-            else
+
+            Assistant.Mobile mount = Assistant.World.FindMobile(m_autoremountserial);
+            if (mount != null && mount.Serial.IsMobile)
             {
-                Assistant.Mobile mount = Assistant.World.FindMobile(m_autoremountserial);
-                if (mount != null && mount.Serial.IsMobile)
-                {
-                    Mobiles.UseMobile(m_autoremountserial);
-                    Thread.Sleep(m_autoremountdelay);
-                }
+                if (!CanReachMount(mount.Position, m_autoremountserial))
+                    return;
+
+                Mobiles.UseMobile(m_autoremountserial);
+                Thread.Sleep(m_autoremountdelay);
+                TallyRemountResult(m_autoremountserial);
             }
+        }
+
+        /// <summary>
+        /// True when the pet mount is on a tile the server will accept a use
+        /// request from.  A pet is only usable from an adjacent tile — 2 tiles is
+        /// refused in every direction — so anything further is a request the
+        /// server can only reject, and a stream of rejected requests on one
+        /// serial is what a shard's packet checks flag.
+        /// </summary>
+        private static bool CanReachMount(IPoint2D position, int serial)
+        {
+            if (World.Player == null)
+                return false;
+
+            int distance = Utility.Distance(World.Player.Position, position);
+            if (distance <= RemountReachTiles)
+            {
+                if (m_loggedUnreachableSerial == serial)
+                {
+                    Utility.Logger.Debug("AutoRemount: 0x{0:X8} is in reach ({1} tile(s)) — mounting", serial, distance);
+                    m_loggedUnreachableSerial = 0;
+                }
+                return true;
+            }
+
+            LogMountWait(serial, string.Format("{0} tiles away", distance));
+            return false;
+        }
+
+        /// <summary>
+        /// True only when the server will accept a use request for this mount
+        /// item.  An ethereal must be on the player's person — in the pack, or in
+        /// a bag carried in it.  Lying on the ground, or inside a bag locked down
+        /// on the ground, the server answers "the ethereal must be on your
+        /// person", so asking only costs a packet it must reject, and repeating
+        /// that once a second is what a shard's packet checks flag.  A container
+        /// known only by serial has no tile at all either — Item.GetWorldPosition()
+        /// would answer with the item's own container-relative position — so only
+        /// a chain that ends at the player counts.
+        /// </summary>
+        private static bool CanUseMountItem(Assistant.Item mount, out string reason)
+        {
+            reason = "it must be on your person";
+
+            object node = mount.Container;
+
+            for (int depth = 0; depth < 100; depth++)
+            {
+                if (node is Assistant.Mobile holder)
+                {
+                    if (holder != World.Player)
+                        return false;               // someone else is carrying it
+
+                    reason = null;                  // carried — always in reach
+                    return true;
+                }
+
+                if (!(node is Assistant.Item container))
+                    return false;                   // on the ground, or a serial that does not resolve
+
+                node = container.Container;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Polled four times a second, so the wait is reported once per serial
+        /// rather than on every pass.
+        /// </summary>
+        private static void LogMountWait(int serial, string reason)
+        {
+            if (m_loggedUnreachableSerial == serial)
+                return;
+
+            Utility.Logger.Debug("AutoRemount: 0x{0:X8} not usable yet ({1}) — waiting", serial, reason);
+            m_loggedUnreachableSerial = serial;
+        }
+
+        private static void TallyRemountResult(int serial)
+        {
+            if (World.Player != null && World.Player.GetItemOnLayer(Layer.Mount) != null)
+            {
+                ClearRemountBackoff();
+                return;
+            }
+
+            m_consecutiveRemountRefusals++;
+            int delayMs = Math.Min(m_consecutiveRemountRefusals * RemountBackoffIncrementMs, RemountMaxBackoffMs);
+            m_nextAllowedRemountTime = DateTime.UtcNow + TimeSpan.FromMilliseconds(delayMs);
+
+            Utility.Logger.Debug("AutoRemount: 0x{0:X8} refused (refusals: {1}, next attempt in {2}ms)",
+                serial, m_consecutiveRemountRefusals, delayMs);
+        }
+
+        private static void ClearRemountBackoff()
+        {
+            m_consecutiveRemountRefusals = 0;
+            m_nextAllowedRemountTime = DateTime.MinValue;
+            m_loggedUnreachableSerial = 0;   // re-arm the wait diagnostic for the next episode
         }
         /////////////////////// END - AUTO REMOUNT /////////////////////
 
