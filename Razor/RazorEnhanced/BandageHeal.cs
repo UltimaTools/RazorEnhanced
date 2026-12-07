@@ -467,6 +467,28 @@ namespace RazorEnhanced
             }
         }
 
+        /// <summary>
+        /// Friends that can actually be bandaged.  A hidden or invisible mobile is
+        /// reported to the client with 0 hits, so "Weakest" always picks it and
+        /// every retry is a use request the server refuses; a dead friend can
+        /// never be healed either.  Dropping them here keeps one hidden friend
+        /// from starving the injured one standing next to you.
+        /// </summary>
+        private static List<Mobile> HealableFriends(RazorEnhanced.Mobiles.Filter filter)
+        {
+            List<Mobile> healable = new();
+
+            foreach (Mobile friend in RazorEnhanced.Mobiles.ApplyFilter(filter))
+            {
+                if (friend == null || !friend.Visible || friend.IsGhost)
+                    continue;
+
+                healable.Add(friend);
+            }
+
+            return healable;
+        }
+
         internal static void AutoRun()
         {
             if (!Client.Running)
@@ -496,7 +518,7 @@ namespace RazorEnhanced
                             Friend = 1,
                             RangeMax = m_maxrange
                         };
-                        Mobile targ = RazorEnhanced.Mobiles.Select(RazorEnhanced.Mobiles.ApplyFilter(targfilter), "Weakest");
+                        Mobile targ = RazorEnhanced.Mobiles.Select(HealableFriends(targfilter), "Weakest");
                         if (targ != null)
                             target = Assistant.World.FindMobile(targ.Serial);
                     }
@@ -509,7 +531,7 @@ namespace RazorEnhanced
                             Friend = 1,
                             RangeMax = m_maxrange
                         };
-                        List<Mobile> friends = RazorEnhanced.Mobiles.ApplyFilter(targfilter);
+                        List<Mobile> friends = HealableFriends(targfilter);
                         Mobile targ = RazorEnhanced.Mobiles.Select(friends, "Weakest");
                         if (targ == null)
                         {
@@ -542,6 +564,14 @@ namespace RazorEnhanced
 
             if (target == null)         // Verifica se il target è valido
                 return;
+
+            // A hidden friend, or a pet that has been hidden or teleported out of
+            // sight, is reported with 0 hits and cannot be bandaged: the server
+            // refuses the use, and asking again on every retry is what gets
+            // accounts flagged.  Self is exempt — HiddenBlock already covers it.
+            if (target != World.Player && (!target.Visible || target.IsGhost))
+                return;
+
             if (!Utility.InRange(new Assistant.Point2D(Assistant.World.Player.Position.X, Assistant.World.Player.Position.Y), new Assistant.Point2D(target.Position.X, target.Position.Y), m_maxrange)) // Verifica distanza
                 return;
 
