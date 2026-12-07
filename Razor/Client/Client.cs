@@ -67,6 +67,9 @@ namespace Assistant
         // Return the short file name for a long file name.
         internal string ShortFileName(string long_name)
         {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                return long_name;
+
             char[] name_chars = new char[1024];
             long length = GetShortPathName(
                 long_name, name_chars,

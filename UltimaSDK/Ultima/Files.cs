@@ -270,7 +270,26 @@ namespace Ultima
 
             if (string.IsNullOrEmpty(path))
             {
-                return null;
+                string key = file.ToLowerInvariant();
+                if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Linux)
+                    || !MulPath.ContainsKey(key) || !key.StartsWith("cliloc.", StringComparison.Ordinal)
+                    || string.IsNullOrEmpty(RootDir) || !System.IO.Directory.Exists(RootDir))
+                    return null;
+
+                string exact = Path.Combine(RootDir, key);
+                if (File.Exists(exact))
+                    return exact;
+
+                string match = null;
+                foreach (string candidate in System.IO.Directory.EnumerateFiles(RootDir))
+                {
+                    if (!string.Equals(Path.GetFileName(candidate), key, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (match != null)
+                        return null;
+                    match = candidate;
+                }
+                return match;
             }
 
             if (string.IsNullOrEmpty(Path.GetDirectoryName(path)))
