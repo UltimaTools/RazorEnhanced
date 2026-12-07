@@ -242,6 +242,8 @@ namespace Assistant
             filename = Utility.GetCaseInsensitiveFilePath(filename);
             Utility.Logger.Debug($"Case-fixed filename={filename}");
             Ultima.Files.Directory = selected.ClientFolder;
+            // Must run after the data directory is known and before any script reads statics.
+            Ultima.Helpers.MapHelper.CheckForNewMapSize();
             Utility.Logger.Debug($"Ultima Directory - {selected.ClientFolder}");
             if (!Language.Load("enu"))
             {
