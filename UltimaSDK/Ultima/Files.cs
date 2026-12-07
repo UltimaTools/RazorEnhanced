@@ -42,6 +42,8 @@ namespace Ultima
             {
                 _directory = value;
                 LoadMulPath();
+                Map.Reload();
+                Helpers.MapHelper.CheckForNewMapSize();
             }
         }
 
