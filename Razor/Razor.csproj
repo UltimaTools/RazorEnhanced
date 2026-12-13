@@ -409,6 +409,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Core\BuffInfo.cs" />
+    <Compile Include="Core\InjectedKey.cs" />
     <Compile Include="Enums\TargetFlags.cs" />
     <Compile Include="GlobalSuppressions.cs" />
     <Compile Include="Network\PacketLogger.cs" />

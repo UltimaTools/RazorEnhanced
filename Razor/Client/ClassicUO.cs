@@ -255,7 +255,6 @@ namespace Assistant
             if (World.Player != null)
             {
                 World.Player.Position = new Point3D(x, y, z);
-                World.Player.WalkScriptRequest = 2;
             }
         }
 

@@ -1161,14 +1161,24 @@ namespace Assistant
                     break;
             }
 
-            World.Player.WalkScriptRequest = 1;
-            if (run)
+            // The key comes back through the keyboard hook looking like a player's
+            // press, so mark it as ours before sending it: otherwise a hotkey bound
+            // to a navigation key fires once per scripted step.
+            InjectedKey.Arm((Keys)keyToPress);
+            try
             {
-                KeySend(keyToSend);  // this is only way I can send ctrl- and it forces focus to UO window
+                if (run)
+                {
+                    KeySend(keyToSend);  // this is only way I can send ctrl- and it forces focus to UO window
+                }
+                else
+                {
+                    KeyPress(keyToPress);  // if they are not running can post keystrokes
+                }
             }
-            else
+            finally
             {
-                KeyPress(keyToPress);  // if they are not running can post keystrokes
+                InjectedKey.Clear();
             }
 
             // this isnt 100% accurate as the ser #s are not being checked 

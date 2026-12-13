@@ -2649,7 +2649,6 @@ namespace RazorEnhanced
                 return false;
             }
 
-            World.Player.WalkScriptRequest = 1;
             bool result = false;
             if (run)
                 result = Client.Instance.RequestRun(dir);

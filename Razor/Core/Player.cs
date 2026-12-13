@@ -628,19 +628,6 @@ namespace Assistant
         }
         internal SyncPrimitives.Semaphore WalkSemaphore = new(5);
 
-        private int walkScriptRequest = 0;
-        internal int WalkScriptRequest
-        {
-            get { return walkScriptRequest; }
-            set
-            {
-                //Utility.Logger.Debug("walkScriptRequest - {0}", value);
-                //if ( (walkScriptRequest < 2) && (value >= 2))
-                //  System.Threading.Thread.Sleep(500);
-                walkScriptRequest = value;
-            }
-        }
-
         internal bool HasWalkEntry(byte seq)
         {
             return m_MoveInfo[seq] != null;
