@@ -817,6 +817,8 @@ namespace Assistant
         public static bool IsCompressedCli()
         {
             string filePath = Ultima.Files.GetFilePath(String.Format("cliloc.{0}", m_CliLocName));
+            if (filePath == null)
+                throw new FileNotFoundException($"Cliloc '{m_CliLocName}' is missing or has ambiguous casing in '{Ultima.Files.RootDir}'.");
             using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (stream.Length < 4)
@@ -839,6 +841,12 @@ namespace Assistant
 
                 m_CliLoc = new Ultima.StringList(m_CliLocName, IsCompressedCli());
                 Utility.Logger.Info($"Success load cliloc with {m_CliLoc.Entries.Count} entries");
+            }
+            catch (FileNotFoundException ex)
+            {
+                Utility.Logger.Error(ex.Message);
+                RazorEnhanced.UI.RE_MessageBox.Show("CLILOC Error", ex.Message,
+                    ok: "Ok", no: null, cancel: null, backColor: null);
             }
             catch (Exception)
             {
