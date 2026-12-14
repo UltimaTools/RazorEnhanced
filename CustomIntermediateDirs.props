@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
-    <BaseIntermediateOutputPath>$(TEMP)/$(SolutionName)/$(ProjectName)/$(Configuration)/</BaseIntermediateOutputPath>
+    <_IntermediateSolution Condition="'$(SolutionName)' == '' or '$(SolutionName)' == '*Undefined*'">standalone</_IntermediateSolution>
+    <_IntermediateSolution Condition="'$(_IntermediateSolution)' == ''">$(SolutionName)</_IntermediateSolution>
+    <BaseIntermediateOutputPath>$(TEMP)/$(_IntermediateSolution)/$(ProjectName)/$(Configuration)/</BaseIntermediateOutputPath>
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)</IntermediateOutputPath>
   </PropertyGroup>
 </Project>

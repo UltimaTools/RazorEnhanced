@@ -11,6 +11,7 @@ namespace Ultima
         private readonly int _mapId;
         private readonly string _path;
         private static bool _useDiff;
+        internal string LoadError { get; set; }
 
         public static bool UseDiff
         {
@@ -58,32 +59,20 @@ namespace Ultima
         /// </summary>
         public static void Reload()
         {
-            Felucca.Tiles.CloseStreams();
-            Trammel.Tiles.CloseStreams();
-            Ilshenar.Tiles.CloseStreams();
-            Malas.Tiles.CloseStreams();
-            Tokuno.Tiles.CloseStreams();
-            TerMur.Tiles.CloseStreams();
+            Felucca.ReleaseResources();
+            Trammel.ReleaseResources();
+            Ilshenar.ReleaseResources();
+            Malas.ReleaseResources();
+            Tokuno.ReleaseResources();
+            TerMur.ReleaseResources();
+            Custom?.ReleaseResources();
+        }
 
-            Felucca.Tiles.StaticIndexInit = false;
-            Trammel.Tiles.StaticIndexInit = false;
-            Ilshenar.Tiles.StaticIndexInit = false;
-            Malas.Tiles.StaticIndexInit = false;
-            Tokuno.Tiles.StaticIndexInit = false;
-            TerMur.Tiles.StaticIndexInit = false;
-
-            Felucca._cache = Trammel._cache = Ilshenar._cache = Malas._cache = Tokuno._cache = TerMur._cache = null;
-            Felucca._tiles = Trammel._tiles = Ilshenar._tiles = Malas._tiles = Tokuno._tiles = TerMur._tiles = null;
-            Felucca._cacheNoStatics =
-                Trammel._cacheNoStatics =
-                Ilshenar._cacheNoStatics = Malas._cacheNoStatics = Tokuno._cacheNoStatics = TerMur._cacheNoStatics = null;
-            Felucca._cacheNoPatch =
-                Trammel._cacheNoPatch =
-                Ilshenar._cacheNoPatch = Malas._cacheNoPatch = Tokuno._cacheNoPatch = TerMur._cacheNoPatch = null;
-            Felucca._cacheNoStaticsNoPatch =
-                Trammel._cacheNoStaticsNoPatch =
-                Ilshenar._cacheNoStaticsNoPatch =
-                Malas._cacheNoStaticsNoPatch = Tokuno._cacheNoStaticsNoPatch = TerMur._cacheNoStaticsNoPatch = null;
+        internal void ReleaseResources()
+        {
+            _tiles?.CloseStreams();
+            _tiles = null;
+            ResetCache();
         }
 
         public void ResetCache()
@@ -103,6 +92,8 @@ namespace Ultima
         {
             get
             {
+                if (LoadError != null)
+                    throw new InvalidDataException(LoadError);
                 return _tiles ??= new TileMatrix(FileIndex, _mapId, Width, Height, _path);
             }
         }

@@ -381,6 +381,8 @@ namespace Ultima
             long nextBlock = _uopReader.ReadInt64();
             _uopReader.ReadInt32(); // block capacity
             int count = _uopReader.ReadInt32();
+            if (count <= 0 || count > (_map.Length - 28) / 34)
+                throw new InvalidDataException($"{_mapPath}: invalid UOP entry count");
 
             UOPFiles = new UopFile[count];
 
@@ -394,12 +396,16 @@ namespace Ultima
                 hashes.TryAdd(hash, i);
             }
 
-            _uopReader.BaseStream.Seek(nextBlock, SeekOrigin.Begin);
-
+            var visited = new HashSet<long>();
             do
             {
+                if (nextBlock < 28 || nextBlock > _map.Length - 12 || !visited.Add(nextBlock))
+                    throw new InvalidDataException($"{_mapPath}: invalid UOP block offset");
+                _uopReader.BaseStream.Seek(nextBlock, SeekOrigin.Begin);
                 int filesCount = _uopReader.ReadInt32();
                 nextBlock = _uopReader.ReadInt64();
+                if (filesCount < 0 || filesCount > (_map.Length - _map.Position) / 34)
+                    throw new InvalidDataException($"{_mapPath}: truncated UOP entries");
 
                 for (int i = 0; i < filesCount; i++)
                 {
@@ -418,12 +424,14 @@ namespace Ultima
                         continue;
                     }
 
+                    if (headerLength < 0 || length <= 0 || offset < 0 || offset > _map.Length - headerLength ||
+                        offset + headerLength > _map.Length - length)
+                        throw new InvalidDataException($"{_mapPath}: invalid UOP entry");
+
                     if (hashes.TryGetValue(hash, out int idx))
                     {
-                        if (idx < 0 || idx > UOPFiles.Length)
-                        {
-                            throw new IndexOutOfRangeException("hashes dictionary and files collection have different count of entries!");
-                        }
+                        if (idx < 0 || idx >= UOPFiles.Length || UOPFiles[idx].Offset != 0)
+                            throw new InvalidDataException($"{_mapPath}: duplicate or invalid UOP entry");
 
                         UOPFiles[idx] = new UopFile(offset + headerLength, length);
                     }
@@ -433,7 +441,18 @@ namespace Ultima
                     }
                 }
             }
-            while (_uopReader.BaseStream.Seek(nextBlock, SeekOrigin.Begin) != 0);
+            while (nextBlock != 0);
+
+            long required = (long)BlockWidth * BlockHeight * 196;
+            long available = 0;
+            foreach (var entry in UOPFiles)
+            {
+                if (entry.Offset == 0 || entry.Length <= 0)
+                    throw new InvalidDataException($"{_mapPath}: missing UOP entry");
+                available += entry.Length;
+            }
+            if (available < required)
+                throw new InvalidDataException($"{_mapPath}: UOP map data is truncated");
         }
 
         private long CalculateOffsetFromUOP(long offset)
