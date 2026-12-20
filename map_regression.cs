@@ -89,8 +89,8 @@ internal static class MapRegression
         Assert(!Map.Ilshenar.Tiles.AllFilesExist(), "missing map2 stays unavailable");
         Sized(Path.Combine(a, "staidx2.mul"), 11);
         Files.Directory = a;
-        ExpectFacetError(Map.Ilshenar, "map2");
-        Assert(Map.Felucca.Tiles.GetLandBlock(0, 0)[0].Id == 41, "malformed map2 remains facet-local");
+        Assert(Map.Ilshenar.Width == 2304 && Map.Ilshenar.Tiles.GetLandBlock(0, 0)[0].Id == 0, "short map2 index preserves default terrain");
+        Assert(Map.Felucca.Tiles.GetLandBlock(0, 0)[0].Id == 41, "short map2 index remains facet-local");
         Files.Directory = b;
         Assert(Map.Ilshenar.Width == 2304 && !Map.Ilshenar.Tiles.AllFilesExist(), "missing map2 clears prior error");
         Assert(Map.Felucca.Width == 8 && Map.Trammel.Width == 8 && Map.Trammel.FileIndex == 0, "custom fallback after reload");
@@ -98,17 +98,28 @@ internal static class MapRegression
         Sized(Path.Combine(b, "map1.mul"), 0);
         Files.Directory = b;
         Assert(Map.Trammel.FileIndex == 0, "empty map1 fallback");
-        Mul(b, 1, 8, 99);
+        using (var writer = new BinaryWriter(File.OpenWrite(Path.Combine(b, "staidx0.mul"))))
+        {
+            writer.Write(0); writer.Write(7); writer.Write(0);
+        }
+        using (var writer = new BinaryWriter(File.Create(Path.Combine(b, "statics0.mul"))))
+        {
+            writer.Write((ushort)88); writer.Write(new byte[5]);
+        }
+        Mul(b, 1, 6144, 99);
         Sized(Path.Combine(b, "staidx1.mul"), 11);
         Files.Directory = b;
         Assert(Map.Felucca.Tiles.GetLandBlock(0, 0)[0].Id == 73, "facet zero remains usable");
-        ExpectFacetError(Map.Trammel, "map1");
+        Assert(Map.Trammel.FileIndex == 1 && Map.Trammel.Width == 6144 && Map.Trammel.Tiles.GetLandBlock(0, 0)[0].Id == 99, "partial index keeps map1 terrain");
+        Assert(Map.Trammel.Tiles.GetStaticTiles(0, 0).Length == 0, "partial index has no complete static record");
         Sized(Path.Combine(b, "staidx1.mul"), 512 * 12 * 2);
         Files.Directory = b;
-        ExpectFacetError(Map.Trammel, "map1");
+        Assert(Map.Trammel.Tiles.GetLandBlock(0, 0)[0].Id == 99, "short index keeps terrain");
         File.Delete(Path.Combine(b, "staidx1.mul"));
         Files.Directory = b;
-        ExpectFacetError(Map.Trammel, "map1");
+        Assert(Map.Trammel.FileIndex == 1 && Map.Trammel.Tiles.GetLandBlock(0, 0)[0].Id == 99, "missing index retains map1");
+        Assert(Map.Felucca.Tiles.GetStaticTiles(0, 0).Length == 1 && Map.Felucca.Tiles.GetStaticTiles(0, 0)[0].Id == 88, "map0 statics are present");
+        Assert(Map.Trammel.Tiles.GetStaticTiles(0, 0).Length == 0, "missing map1 index does not borrow map0 statics");
         Sized(Path.Combine(c, "map0.mul"), 0);
         Files.Directory = c;
         ExpectFacetError(Map.Trammel, "map1");
@@ -129,6 +140,29 @@ internal static class MapRegression
         Sized(Path.Combine(c, "map1legacymul.uop"), 4);
         Files.Directory = c;
         ExpectFacetError(Map.Trammel, "map1");
+        Map.Reload();
+
+        string d = Path.Combine(root, "d");
+        Directory.CreateDirectory(d);
+        Mul(d, 0, 6144, 61);
+        using (var stream = new FileStream(Path.Combine(d, "map0.mul"), FileMode.Append))
+            stream.Write(new byte[196], 0, 196);
+        using (var writer = new BinaryWriter(File.Create(Path.Combine(d, "staidx0.mul"))))
+        {
+            writer.Write(0); writer.Write(14); writer.Write(0);
+            writer.Write(new byte[5]);
+        }
+        using (var writer = new BinaryWriter(File.Create(Path.Combine(d, "statics0.mul"))))
+        {
+            writer.Write((ushort)123); writer.Write((byte)0); writer.Write((byte)0);
+            writer.Write((byte)0); writer.Write((ushort)0);
+            writer.Write(new byte[3]);
+        }
+        Files.Directory = d;
+        Assert(Map.Felucca.Width == 6144 && Map.Felucca.Tiles.GetLandBlock(0, 0)[0].Id == 61, "extra block keeps terrain and default width");
+        var statics = Map.Felucca.Tiles.GetStaticTiles(0, 0);
+        Assert(statics.Length == 1 && statics[0].Id == 123, "only complete static payload is read");
+        Assert(Map.Felucca.Tiles.GetStaticTiles(0, 8).Length == 0, "partial index entry is not consumed");
         Map.Reload();
         Console.WriteLine("map regression passed");
     }

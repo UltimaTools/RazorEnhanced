@@ -230,29 +230,23 @@ namespace Ultima
         private void InitStatics()
         {
             _staticIndex = new Entry3D[BlockHeight * BlockWidth];
-            if (_indexPath == null)
-            {
-                return;
-            }
+            for (int i = 0; i < _staticIndex.Length; i++)
+                _staticIndex[i].Lookup = -1;
 
-            using (var index = new FileStream(_indexPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            if (_indexPath != null && _staticsPath != null)
             {
-                _statics = new FileStream(_staticsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-
-                GCHandle gc = GCHandle.Alloc(_staticIndex, GCHandleType.Pinned);
-                var buffer = new byte[index.Length];
-                index.Read(buffer, 0, (int)index.Length);
-                Marshal.Copy(buffer, 0, gc.AddrOfPinnedObject(), (int)Math.Min(index.Length, BlockHeight * BlockWidth * 12));
-                gc.Free();
-                for (var i = (int)Math.Min(index.Length, BlockHeight * BlockWidth); i < BlockHeight * BlockWidth; ++i)
+                using (var index = new BinaryReader(new FileStream(_indexPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
                 {
-                    _staticIndex[i].Lookup = -1;
-                    _staticIndex[i].Length = -1;
-                    _staticIndex[i].Extra = -1;
+                    int count = (int)Math.Min(index.BaseStream.Length / 12, _staticIndex.Length);
+                    for (int i = 0; i < count; i++)
+                    {
+                        _staticIndex[i].Lookup = index.ReadInt32();
+                        _staticIndex[i].Length = index.ReadInt32();
+                        _staticIndex[i].Extra = index.ReadInt32();
+                    }
                 }
-
-                StaticIndexInit = true;
             }
+            StaticIndexInit = true;
         }
 
         private static HuedTileList[][] _lists;
@@ -285,7 +279,14 @@ namespace Ultima
                 return EmptyStaticBlock;
             }
 
+            if (lookup >= _statics.Length)
+                return EmptyStaticBlock;
+
+            length = (int)Math.Min(length, _statics.Length - lookup);
             int count = length / 7;
+            length = count * 7;
+            if (count == 0)
+                return EmptyStaticBlock;
 
             _statics.Seek(lookup, SeekOrigin.Begin);
 
@@ -297,7 +298,14 @@ namespace Ultima
             GCHandle gc = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
             try
             {
-                _statics.Read(_buffer, 0, length);
+                int read = 0;
+                while (read < length)
+                {
+                    int n = _statics.Read(_buffer, read, length - read);
+                    if (n == 0) break;
+                    read += n;
+                }
+                count = read / 7;
 
                 if (_lists == null)
                 {

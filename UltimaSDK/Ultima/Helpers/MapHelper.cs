@@ -62,9 +62,6 @@ namespace Ultima.Helpers
                 }
 
                 string indexPath = Files.GetFilePath($"staidx{index}.mul");
-                string statics = Files.GetFilePath($"statics{index}.mul");
-                if (indexPath == null || statics == null)
-                    return InvalidFacet(index, defaultWidth, height, "static index or static file is missing");
                 if (uop)
                 {
                     using (var stream = new FileStream(map, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -75,9 +72,10 @@ namespace Ultima.Helpers
                     }
                 }
 
-                int? width = DetectMapWidth(uop ? 0 : mapSize, new FileInfo(indexPath).Length, height);
-                return width.HasValue ? new Map(index, index, width.Value, height)
-                    : InvalidFacet(index, defaultWidth, height, "map and static index dimensions are malformed or inconsistent");
+                int? width = indexPath == null ? null : DetectMapWidth(uop ? 0 : mapSize, new FileInfo(indexPath).Length, height);
+                if (!width.HasValue && !uop && mapSize < (long)(defaultWidth / 8) * (height / 8) * LandBlockBytes)
+                    return InvalidFacet(index, defaultWidth, height, "map data is truncated for default dimensions");
+                return new Map(index, index, width ?? defaultWidth, height);
             }
             catch (IOException ex)
             {
