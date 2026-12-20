@@ -230,29 +230,23 @@ namespace Ultima
         private void InitStatics()
         {
             _staticIndex = new Entry3D[BlockHeight * BlockWidth];
-            if (_indexPath == null)
-            {
-                return;
-            }
+            for (int i = 0; i < _staticIndex.Length; i++)
+                _staticIndex[i].Lookup = -1;
 
-            using (var index = new FileStream(_indexPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            if (_indexPath != null && _staticsPath != null)
             {
-                _statics = new FileStream(_staticsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-
-                GCHandle gc = GCHandle.Alloc(_staticIndex, GCHandleType.Pinned);
-                var buffer = new byte[index.Length];
-                index.Read(buffer, 0, (int)index.Length);
-                Marshal.Copy(buffer, 0, gc.AddrOfPinnedObject(), (int)Math.Min(index.Length, BlockHeight * BlockWidth * 12));
-                gc.Free();
-                for (var i = (int)Math.Min(index.Length, BlockHeight * BlockWidth); i < BlockHeight * BlockWidth; ++i)
+                using (var index = new BinaryReader(new FileStream(_indexPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
                 {
-                    _staticIndex[i].Lookup = -1;
-                    _staticIndex[i].Length = -1;
-                    _staticIndex[i].Extra = -1;
+                    int count = (int)Math.Min(index.BaseStream.Length / 12, _staticIndex.Length);
+                    for (int i = 0; i < count; i++)
+                    {
+                        _staticIndex[i].Lookup = index.ReadInt32();
+                        _staticIndex[i].Length = index.ReadInt32();
+                        _staticIndex[i].Extra = index.ReadInt32();
+                    }
                 }
-
-                StaticIndexInit = true;
             }
+            StaticIndexInit = true;
         }
 
         private static HuedTileList[][] _lists;
@@ -285,7 +279,14 @@ namespace Ultima
                 return EmptyStaticBlock;
             }
 
+            if (lookup >= _statics.Length)
+                return EmptyStaticBlock;
+
+            length = (int)Math.Min(length, _statics.Length - lookup);
             int count = length / 7;
+            length = count * 7;
+            if (count == 0)
+                return EmptyStaticBlock;
 
             _statics.Seek(lookup, SeekOrigin.Begin);
 
@@ -297,7 +298,14 @@ namespace Ultima
             GCHandle gc = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
             try
             {
-                _statics.Read(_buffer, 0, length);
+                int read = 0;
+                while (read < length)
+                {
+                    int n = _statics.Read(_buffer, read, length - read);
+                    if (n == 0) break;
+                    read += n;
+                }
+                count = read / 7;
 
                 if (_lists == null)
                 {
@@ -381,6 +389,8 @@ namespace Ultima
             long nextBlock = _uopReader.ReadInt64();
             _uopReader.ReadInt32(); // block capacity
             int count = _uopReader.ReadInt32();
+            if (count <= 0 || count > (_map.Length - 28) / 34)
+                throw new InvalidDataException($"{_mapPath}: invalid UOP entry count");
 
             UOPFiles = new UopFile[count];
 
@@ -394,12 +404,16 @@ namespace Ultima
                 hashes.TryAdd(hash, i);
             }
 
-            _uopReader.BaseStream.Seek(nextBlock, SeekOrigin.Begin);
-
+            var visited = new HashSet<long>();
             do
             {
+                if (nextBlock < 28 || nextBlock > _map.Length - 12 || !visited.Add(nextBlock))
+                    throw new InvalidDataException($"{_mapPath}: invalid UOP block offset");
+                _uopReader.BaseStream.Seek(nextBlock, SeekOrigin.Begin);
                 int filesCount = _uopReader.ReadInt32();
                 nextBlock = _uopReader.ReadInt64();
+                if (filesCount < 0 || filesCount > (_map.Length - _map.Position) / 34)
+                    throw new InvalidDataException($"{_mapPath}: truncated UOP entries");
 
                 for (int i = 0; i < filesCount; i++)
                 {
@@ -418,12 +432,14 @@ namespace Ultima
                         continue;
                     }
 
+                    if (headerLength < 0 || length <= 0 || offset < 0 || offset > _map.Length - headerLength ||
+                        offset + headerLength > _map.Length - length)
+                        throw new InvalidDataException($"{_mapPath}: invalid UOP entry");
+
                     if (hashes.TryGetValue(hash, out int idx))
                     {
-                        if (idx < 0 || idx > UOPFiles.Length)
-                        {
-                            throw new IndexOutOfRangeException("hashes dictionary and files collection have different count of entries!");
-                        }
+                        if (idx < 0 || idx >= UOPFiles.Length || UOPFiles[idx].Offset != 0)
+                            throw new InvalidDataException($"{_mapPath}: duplicate or invalid UOP entry");
 
                         UOPFiles[idx] = new UopFile(offset + headerLength, length);
                     }
@@ -433,7 +449,18 @@ namespace Ultima
                     }
                 }
             }
-            while (_uopReader.BaseStream.Seek(nextBlock, SeekOrigin.Begin) != 0);
+            while (nextBlock != 0);
+
+            long required = (long)BlockWidth * BlockHeight * 196;
+            long available = 0;
+            foreach (var entry in UOPFiles)
+            {
+                if (entry.Offset == 0 || entry.Length <= 0)
+                    throw new InvalidDataException($"{_mapPath}: missing UOP entry");
+                available += entry.Length;
+            }
+            if (available < required)
+                throw new InvalidDataException($"{_mapPath}: UOP map data is truncated");
         }
 
         private long CalculateOffsetFromUOP(long offset)
