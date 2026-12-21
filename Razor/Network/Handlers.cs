@@ -2745,20 +2745,20 @@ namespace Assistant
             {
                 case 0x04: // close gump
                     {
-                        // int serial, int tid
-                        ushort serial = p.ReadUInt16();
-                        ushort gumpid = p.ReadUInt16();
+                        uint gumpid = p.ReadUInt32();
+                        int buttonid = p.ReadInt32();
                         if (World.Player != null)
                         {
-                            World.Player.HasGump = false;
-                            if (World.Player.CurrentGumpI != 0)
-                                RazorEnhanced.Gumps.RemoveGump(World.Player.CurrentGumpI);
-                            World.Player.CurrentGumpI = 0;
-                            World.Player.CurrentGumpStrings.Clear();
-                            World.Player.CurrentGumpTile.Clear();
-                            RazorEnhanced.GumpInspector.GumpCloseAddLog(p, args);
                             RazorEnhanced.Gumps.RemoveGump(gumpid);
-
+                            if (World.Player.CurrentGumpI == gumpid)
+                            {
+                                World.Player.HasGump = false;
+                                World.Player.CurrentGumpI = 0;
+                                World.Player.CurrentGumpStrings.Clear();
+                                World.Player.CurrentGumpTile.Clear();
+                            }
+                            // The Inspector control may be unavailable, so cleanup must precede logging.
+                            RazorEnhanced.GumpInspector.GumpCloseAddLog(gumpid, buttonid);
                         }
                         break;
                     }
