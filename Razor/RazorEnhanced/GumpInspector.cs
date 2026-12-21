@@ -43,15 +43,12 @@ namespace RazorEnhanced
             AddLog("----------- Response Recevied END -----------");
         }
 
-        internal static void GumpCloseAddLog(PacketReader p, PacketHandlerEventArgs args)
+        internal static void GumpCloseAddLog(uint gid, int bid)
         {
             if (!Assistant.Engine.MainWindow.GumpInspectorEnable)
                 return;
             AddLog("----------- Close Recevied START -----------");
-            ushort ext = p.ReadUInt16(); // Scarto primo uint
-            uint gid = p.ReadUInt32();
             AddLog("Gump ID: " + gid.ToString());
-            int bid = p.ReadInt32();
             AddLog("Gump Close Button: " + bid.ToString());
             AddLog("----------- Close Recevied END -----------");
         }
