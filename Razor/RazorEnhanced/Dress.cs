@@ -71,10 +71,7 @@ namespace RazorEnhanced
             if (!Client.Running)
                 return;
 
-            Engine.MainWindow.SafeAction(s => s.DressLogBox.Items.Add(addlog));
-            Engine.MainWindow.SafeAction(s => s.DressLogBox.SelectedIndex = s.DressLogBox.Items.Count - 1);
-            if (Assistant.Engine.MainWindow.DressLogBox.Items.Count > 300)
-                Engine.MainWindow.SafeAction(s => s.DressLogBox.Items.Clear());
+            Engine.MainWindow.AppendLog(s => s.DressLogBox, addlog);
         }
 
         private static int

@@ -433,10 +433,7 @@ namespace RazorEnhanced
         {
             if (Assistant.Client.Running)
             {
-                Engine.MainWindow.SafeAction(s => s.SellLogBox.Items.Add(addlog));
-                Engine.MainWindow.SafeAction(s => s.SellLogBox.SelectedIndex = s.SellLogBox.Items.Count - 1);
-                if (Engine.MainWindow.SellLogBox.Items.Count > 300)
-                    Engine.MainWindow.SafeAction(s => s.SellLogBox.Items.Clear());
+                Engine.MainWindow.AppendLog(s => s.SellLogBox, addlog);
             }
         }
 
@@ -839,10 +836,7 @@ namespace RazorEnhanced
         {
             if (Assistant.Client.Running)
             {
-                Engine.MainWindow.SafeAction(s => s.BuyLogBox.Items.Add(addlog));
-                Engine.MainWindow.SafeAction(s => s.BuyLogBox.SelectedIndex = s.BuyLogBox.Items.Count - 1);
-                if (Engine.MainWindow.BuyLogBox.Items.Count > 300)
-                    Engine.MainWindow.SafeAction(s => s.BuyLogBox.Items.Clear());
+                Engine.MainWindow.AppendLog(s => s.BuyLogBox, addlog);
             }
         }
 
