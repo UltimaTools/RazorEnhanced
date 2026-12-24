@@ -97,10 +97,7 @@ namespace RazorEnhanced
             if (!Client.Running)
                 return;
 
-            Engine.MainWindow.SafeAction(s => s.FriendLogBox.Items.Add(addlog));
-            Engine.MainWindow.SafeAction(s => s.FriendLogBox.SelectedIndex = s.FriendLogBox.Items.Count - 1);
-            if (Engine.MainWindow.FriendLogBox.Items.Count > 300)
-                Engine.MainWindow.SafeAction(s => s.FriendLogBox.Items.Clear());
+            Engine.MainWindow.AppendLog(s => s.FriendLogBox, addlog);
         }
 
         internal static bool IncludeParty

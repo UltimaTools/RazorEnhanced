@@ -31,14 +31,27 @@ namespace Assistant
             if (exception == null || (exception is ThreadAbortException))
                 return;
 
+            // Written before reporting, so the exception is kept even if the reporter fails.
+            WriteCrashLog(exception.ToString());
             ReportCrash((Exception)exception);
+        }
 
-            using StreamWriter txt = new("Crash.log", true);
-            txt.AutoFlush = true;
-            txt.WriteLine("Exception @ {0}", DateTime.Now.ToString("MM-dd-yy HH:mm:ss.ffff"));
-            txt.WriteLine(exception.ToString());
-            txt.WriteLine("");
-            txt.WriteLine("");
+        private static void WriteCrashLog(string text)
+        {
+            try
+            {
+                using StreamWriter txt = new("Crash.log", true);
+                txt.AutoFlush = true;
+                txt.WriteLine("Exception @ {0}", DateTime.Now.ToString("MM-dd-yy HH:mm:ss.ffff"));
+                txt.WriteLine(text);
+                txt.WriteLine("");
+                txt.WriteLine("");
+            }
+            catch (Exception e)
+            {
+                // Callers include native callbacks, where an escaping exception kills the client.
+                Console.Error.WriteLine("Cannot write Crash.log: {0}{1}{2}", e.Message, Environment.NewLine, text);
+            }
         }
 
         private static Version m_ClientVersion = null;
@@ -317,14 +330,23 @@ namespace Assistant
 
         internal static void ReportCrash(Exception exception)
         {
-            ReportCrash reportCrash = new("razorenhanced@gmail.com");
-            reportCrash.CaptureScreen = true;
-            reportCrash.IncludeScreenshot = true;
-            reportCrash.DoctorDumpSettings = new DoctorDumpSettings
+            try
             {
-                ApplicationID = new Guid("87af7b0b-2407-4944-b572-caee9d031325"),
-            };
-            reportCrash.Send(exception);
+                ReportCrash reportCrash = new("razorenhanced@gmail.com");
+                reportCrash.CaptureScreen = true;
+                reportCrash.IncludeScreenshot = true;
+                reportCrash.DoctorDumpSettings = new DoctorDumpSettings
+                {
+                    ApplicationID = new Guid("87af7b0b-2407-4944-b572-caee9d031325"),
+                };
+                reportCrash.Send(exception);
+            }
+            catch (Exception e)
+            {
+                // CrashReporter.NET needs System.Deployment, which Mono does not ship.
+                // Not every caller has logged the original exception, so it is repeated here.
+                WriteCrashLog($"Crash reporter failed: {e}{Environment.NewLine}While reporting: {exception}");
+            }
         }
     }
 }

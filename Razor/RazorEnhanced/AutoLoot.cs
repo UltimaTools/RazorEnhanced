@@ -221,10 +221,7 @@ namespace RazorEnhanced
             if (!Client.Running)
                 return;
 
-            Assistant.Engine.MainWindow.SafeAction(s => s.AutoLootLogBox.Items.Add(addlog));
-            Assistant.Engine.MainWindow.SafeAction(s => s.AutoLootLogBox.SelectedIndex = s.AutoLootLogBox.Items.Count - 1);
-            if (Assistant.Engine.MainWindow.AutoLootLogBox.Items.Count > 300)
-                Assistant.Engine.MainWindow.SafeAction(s => s.AutoLootLogBox.Items.Clear());
+            Assistant.Engine.MainWindow.AppendLog(s => s.AutoLootLogBox, addlog);
         }
 
         internal static void RefreshLists()

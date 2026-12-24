@@ -21,10 +21,7 @@ namespace RazorEnhanced
             if (!Client.Running)
                 return;
 
-            Engine.MainWindow.SafeAction(s => s.BandageHealLogBox.Items.Add(addlog));
-            Engine.MainWindow.SafeAction(s => s.BandageHealLogBox.SelectedIndex = s.BandageHealLogBox.Items.Count - 1);
-            if (Engine.MainWindow.BandageHealLogBox.Items.Count > 300)
-                Engine.MainWindow.SafeAction(s => s.BandageHealLogBox.Items.Clear());
+            Engine.MainWindow.AppendLog(s => s.BandageHealLogBox, addlog);
         }
 
         internal static int TargetSerial
