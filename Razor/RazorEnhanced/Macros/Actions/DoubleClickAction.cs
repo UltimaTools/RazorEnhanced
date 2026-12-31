@@ -76,7 +76,7 @@ namespace RazorEnhanced.Macros.Actions
                     // Get last target serial from shared values
                     if (Misc.CheckSharedValue("last"))
                     {
-                        int lastSerial = (int)Misc.ReadSharedValue("last");
+                        int lastSerial = Convert.ToInt32(Misc.ReadSharedValue("last"));
                         if (lastSerial != 0 && lastSerial != -1)
                         {
                             UseEntityBySerial(lastSerial);
@@ -199,7 +199,7 @@ namespace RazorEnhanced.Macros.Actions
                             return;
                         }
 
-                        int aliasSerial = (int)Misc.ReadSharedValue(AliasName.ToLower());
+                        int aliasSerial = Convert.ToInt32(Misc.ReadSharedValue(AliasName.ToLower()));
 
                         if (aliasSerial != 0 && aliasSerial != -1)
                         {
