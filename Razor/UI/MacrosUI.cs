@@ -1268,27 +1268,6 @@ namespace Assistant
             var macro = new Macro { Name = name };
             MacroManager.AddMacro(macro);
 
-            // Create a blank .macro file in the Macros folder
-            try
-            {
-                if (!Directory.Exists(macrosFolder))
-                    Directory.CreateDirectory(macrosFolder);
-
-                // Sanitize macro name for file system
-                string safeName = string.Join("_", macro.Name.Split(Path.GetInvalidFileNameChars()));
-                string filePath = Path.Combine(macrosFolder, safeName + ".macro");
-
-                // Only create if it doesn't exist
-                if (!File.Exists(filePath))
-                {
-                    File.WriteAllText(filePath, string.Empty);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Failed to create blank macro file:\n{ex.Message}", "New Macro", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-
             // Select the newly created macro
             macroListBox.SelectedIndex = macroListBox.Items.Count - 1;
         }
@@ -1310,23 +1289,13 @@ namespace Assistant
 
             if (result == DialogResult.Yes)
             {
-                // Remove from MacroManager
-                MacroManager.RemoveMacro(macro);
-
-                // Delete the .macro file from the Macros folder
-                string macrosFolder = Path.Combine(Assistant.Engine.RootPath, "Scripts");
-                string safeName = string.Join("_", macro.Name.Split(Path.GetInvalidFileNameChars()));
-                string filePath = Path.Combine(macrosFolder, safeName + ".macro");
-                if (File.Exists(filePath))
+                try
                 {
-                    try
-                    {
-                        File.Delete(filePath);
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show($"Failed to delete macro file:\n{ex.Message}", "Delete Macro", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
+                    MacroManager.RemoveMacro(macro);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Failed to delete macro file:\n{ex.Message}", "Delete Macro", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
 
                 RefreshMacroList();
@@ -1449,20 +1418,9 @@ namespace Assistant
                 return;
             }
 
-            // Build the Macros folder path
-            string mainFolder = Assistant.Engine.RootPath;
-            string macrosFolder = System.IO.Path.Combine(mainFolder, "Scripts");
-            if (!System.IO.Directory.Exists(macrosFolder))
-                System.IO.Directory.CreateDirectory(macrosFolder);
-
-            // Sanitize macro name for file system
-            string safeName = string.Join("_", macro.Name.Split(System.IO.Path.GetInvalidFileNameChars()));
-            string filePath = System.IO.Path.Combine(macrosFolder, safeName + ".macro");
-
             try
             {
-                // Use macro.Serialize() to save all metadata including Loop property
-                System.IO.File.WriteAllText(filePath, macro.Serialize());
+                string filePath = MacroManager.SaveMacro(macro);
                 MessageBox.Show($"Macro saved to:\n{filePath}", "Save Macro", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
@@ -1520,8 +1478,15 @@ namespace Assistant
             var reloadMacroItem = new ToolStripMenuItem("Reload Macros");
             reloadMacroItem.Click += (s, e) =>
             {
-                MacroManager.LoadMacrosFromFiles();
-                RefreshMacroList();
+                var macros = MacroManager.GetMacros();
+                int index = macroListBox.SelectedIndex;
+                var selected = index >= 0 && index < macros.Count ? macros[index] : null;
+
+                if (!MacroManager.LoadMacrosFromFiles()) return;
+
+                // Entries may have been removed, so the selection follows the macro rather than its index
+                macroListBox.SelectedIndex = MacroManager.GetMacros().ToList().IndexOf(selected);
+                MacroListBox_SelectedIndexChanged(macroListBox, EventArgs.Empty);
                 Misc.SendMessage("Macros reloaded from .macro files.", 88);
             };
 
@@ -1578,31 +1543,9 @@ namespace Assistant
                 return;
             }
 
-            // Rename the file if it exists
             try
             {
-                if (!Directory.Exists(macrosFolder))
-                    Directory.CreateDirectory(macrosFolder);
-
-                string oldSafeName = string.Join("_", oldName.Split(Path.GetInvalidFileNameChars()));
-                string newSafeName = string.Join("_", newName.Split(Path.GetInvalidFileNameChars()));
-                string oldFilePath = Path.Combine(macrosFolder, oldSafeName + ".macro");
-                string newFilePath = Path.Combine(macrosFolder, newSafeName + ".macro");
-
-                if (File.Exists(oldFilePath))
-                {
-                    if (File.Exists(newFilePath))
-                    {
-                        MessageBox.Show("A file with the new macro name already exists. Rename aborted.", "Rename Macro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-                    File.Move(oldFilePath, newFilePath);
-                }
-                else
-                {
-                    // If the old file doesn't exist, create a blank file for the new name
-                    File.WriteAllText(newFilePath, string.Empty);
-                }
+                MacroManager.RenameMacro(macro, newName);
             }
             catch (Exception ex)
             {
@@ -1610,9 +1553,6 @@ namespace Assistant
                 return;
             }
 
-            // Update the macro name in memory
-            macro.Name = newName;
-            MacroManager.SaveMacros();
             RefreshMacroList();
 
             // Reselect the renamed macro

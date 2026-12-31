@@ -15,6 +15,10 @@ namespace RazorEnhanced.Macros
         public List<MacroAction> Actions { get; set; }
         public bool IsRunning { get; private set; }
 
+        // Saving compares against SavedContent so that files edited by hand are not overwritten
+        internal string FilePath { get; set; }
+        internal string SavedContent { get; set; }
+
         private int currentActionIndex = 0;
         private bool shouldStop = false;
 

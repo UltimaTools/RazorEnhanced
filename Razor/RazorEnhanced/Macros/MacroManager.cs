@@ -30,11 +30,6 @@ namespace RazorEnhanced.Macros
         public static event EventHandler RecordingStateChanged;
         public static event EventHandler ActionRecorded;
 
-        static MacroManager()
-        {
-            LoadMacros();
-        }
-
         public static IReadOnlyList<Macro> GetMacros() => m_Macros.AsReadOnly();
 
         public static void AddMacro(Macro macro)
@@ -46,9 +41,29 @@ namespace RazorEnhanced.Macros
 
         public static void RemoveMacro(Macro macro)
         {
+            if (File.Exists(macro.FilePath))
+                File.Delete(macro.FilePath);
+
             m_Macros.Remove(macro);
             MacrosChanged?.Invoke(null, EventArgs.Empty);
             SaveMacros();
+        }
+
+        public static void RenameMacro(Macro macro, string newName)
+        {
+            string newPath = GetFilePath(GetSafeFileName(newName));
+            if (!newPath.Equals(macro.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (File.Exists(newPath))
+                    throw new IOException("A file with the new macro name already exists.");
+
+                if (File.Exists(macro.FilePath))
+                    File.Move(macro.FilePath, newPath);
+            }
+
+            macro.FilePath = newPath;
+            macro.Name = newName;
+            SaveMacro(macro);
         }
 
         public static void StartRecording(Macro macro, int insertIndex = -1)
@@ -660,13 +675,9 @@ namespace RazorEnhanced.Macros
 
         #endregion
 
-        private static string GetMacroPath()
+        private static string GetMacroFolder()
         {
-            string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "RazorEnhanced",
-                "Scripts"
-            );
+            string path = Path.Combine(Assistant.Engine.RootPath, "Scripts");
 
             if (!Directory.Exists(path))
                 Directory.CreateDirectory(path);
@@ -674,46 +685,53 @@ namespace RazorEnhanced.Macros
             return path;
         }
 
-        // Change from private to public:
+        private static string GetSafeFileName(string macroName)
+        {
+            return string.Join("_", macroName.Split(Path.GetInvalidFileNameChars()));
+        }
+
+        private static string GetFilePath(string fileName)
+        {
+            return Path.Combine(GetMacroFolder(), fileName + ".macro");
+        }
+
+        // Different macro names can map to the same file name once sanitized
+        private static string GetUnusedFilePath(string macroName)
+        {
+            string safeName = GetSafeFileName(macroName);
+            string path = GetFilePath(safeName);
+
+            for (int i = 2; File.Exists(path); i++)
+                path = GetFilePath($"{safeName}-{i}");
+
+            return path;
+        }
+
+        public static string SaveMacro(Macro macro)
+        {
+            string path = macro.FilePath ?? GetUnusedFilePath(macro.Name);
+            string content = macro.Serialize();
+
+            File.WriteAllText(path, content);
+            macro.FilePath = path;
+            macro.SavedContent = content;
+
+            return path;
+        }
+
         public static void SaveMacros()
         {
-            try
+            foreach (var macro in m_Macros)
             {
-                string path = GetMacroPath();
-
-                // Clear existing files
-                foreach (var file in Directory.GetFiles(path, "*.macro"))
+                try
                 {
-                    File.Delete(file);
+                    if (macro.FilePath == null || macro.Serialize() != macro.SavedContent)
+                        SaveMacro(macro);
                 }
-
-                // Save each macro
-                foreach (var macro in m_Macros)
+                catch (Exception ex)
                 {
-                    string filename = Path.Combine(path, $"{macro.Name}.macro");
-                    File.WriteAllText(filename, macro.Serialize());
+                    Misc.SendMessage($"Error saving macro '{macro.Name}': {ex.Message}", 33);
                 }
-            }
-            catch (Exception ex)
-            {
-                Misc.SendMessage($"Error saving macros: {ex.Message}", 33);
-            }
-        }
-        private static void LoadMacros()
-        {
-            try
-            {
-                string path = GetMacroPath();
-
-                foreach (var file in Directory.GetFiles(path, "*.macro"))
-                {
-                    // TODO: Implement deserialization
-                    // For now, just skip
-                }
-            }
-            catch (Exception ex)
-            {
-                Misc.SendMessage($"Error loading macros: {ex.Message}", 33);
             }
         }
 
@@ -722,13 +740,16 @@ namespace RazorEnhanced.Macros
 
 
 
-        public static void LoadMacrosFromFiles()
+        public static bool LoadMacrosFromFiles()
         {
+            if (IsRecording)
+            {
+                Misc.SendMessage("Stop recording before reloading macros.", 33);
+                return false;
+            }
+
             string oldFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Macros");
-
-            string macrosFolder = Path.Combine(Assistant.Engine.RootPath, "Scripts");
-            if (!Directory.Exists(macrosFolder))
-                Directory.CreateDirectory(macrosFolder);
+            string macrosFolder = GetMacroFolder();
 
             if (Directory.Exists(oldFolder))
             {
@@ -753,60 +774,102 @@ namespace RazorEnhanced.Macros
                 }
             }
 
-            var macroFiles = Directory.GetFiles(macrosFolder, "*.macro");
-            foreach (var file in macroFiles)
+            foreach (var macro in m_Macros.Where(m => m.IsRunning))
+                Misc.SendMessage($"Macro '{macro.Name}' is running and was not reloaded.", 33);
+
+            var readMacros = new List<Macro>();
+            foreach (var file in Directory.GetFiles(macrosFolder, "*.macro"))
             {
-                string macroName = Path.GetFileNameWithoutExtension(file);
-                var macro = new Macro { Name = macroName };
+                var current = m_Macros.FirstOrDefault(m => file.Equals(m.FilePath, StringComparison.OrdinalIgnoreCase));
+                if (current != null && current.IsRunning)
+                    continue;
 
-                bool inActions = false;
-                foreach (var line in File.ReadAllLines(file))
+                Macro loaded;
+                try
                 {
-                    if (string.IsNullOrWhiteSpace(line))
-                        continue;
-
-                    if (!inActions)
-                    {
-                        if (line.StartsWith("Name:"))
-                        {
-                            macro.Name = line.Substring(5);
-                            continue;
-                        }
-                        else if (line.StartsWith("Hotkey:"))
-                        {
-                            if (int.TryParse(line.Substring(7), out int hk))
-                                macro.Hotkey = (Keys)hk;
-                            continue;
-                        }
-                        else if (line.StartsWith("HotKeyPass:"))
-                        {
-                            if (bool.TryParse(line.Substring(11), out bool pass))
-                                macro.HotKeyPass = pass;
-                            continue;
-                        }
-                        else if (line.StartsWith("Loop:"))
-                        {
-                            if (bool.TryParse(line.Substring(5), out bool loop))
-                                macro.Loop = loop;
-                            continue;
-                        }
-                        else if (line == "Actions:")
-                        {
-                            inActions = true;
-                            continue;
-                        }
-                    }
-
-                    MacroAction action = MacroActionFactory.CreateFromSerialized(line);
-                    if (action != null)
-                        macro.Actions.Add(action);
+                    loaded = ReadMacroFile(file);
+                }
+                catch (Exception ex)
+                {
+                    Misc.SendMessage($"Error loading macro '{Path.GetFileName(file)}': {ex.Message}", 33);
+                    continue;
                 }
 
-                if (!m_Macros.Any(m => m.Name.Equals(macroName, StringComparison.OrdinalIgnoreCase)))
-                    AddMacro(macro);
+                if (current == null)
+                {
+                    m_Macros.Add(loaded);
+                    readMacros.Add(loaded);
+                }
+                else
+                {
+                    // The hotkey stays as configured in Razor, and the instance keeps its event subscribers
+                    current.Name = loaded.Name;
+                    current.Loop = loaded.Loop;
+                    current.Actions = loaded.Actions;
+                    readMacros.Add(current);
+                }
             }
 
+            m_Macros.RemoveAll(m => !m.IsRunning && m.FilePath != null && !File.Exists(m.FilePath));
+
             ApplyHotKeysFromSettings();
+
+            // Taken after the hotkeys are applied, so that they alone do not make a file look changed
+            foreach (var macro in readMacros)
+                macro.SavedContent = macro.Serialize();
+
+            MacrosChanged?.Invoke(null, EventArgs.Empty);
+            return true;
+        }
+
+        private static Macro ReadMacroFile(string file)
+        {
+            var macro = new Macro { Name = Path.GetFileNameWithoutExtension(file), FilePath = file };
+
+            bool inActions = false;
+            foreach (var line in File.ReadAllLines(file))
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                if (!inActions)
+                {
+                    if (line.StartsWith("Name:"))
+                    {
+                        macro.Name = line.Substring(5);
+                        continue;
+                    }
+                    else if (line.StartsWith("Hotkey:"))
+                    {
+                        if (int.TryParse(line.Substring(7), out int hk))
+                            macro.Hotkey = (Keys)hk;
+                        continue;
+                    }
+                    else if (line.StartsWith("HotKeyPass:"))
+                    {
+                        if (bool.TryParse(line.Substring(11), out bool pass))
+                            macro.HotKeyPass = pass;
+                        continue;
+                    }
+                    else if (line.StartsWith("Loop:"))
+                    {
+                        if (bool.TryParse(line.Substring(5), out bool loop))
+                            macro.Loop = loop;
+                        continue;
+                    }
+                    else if (line == "Actions:")
+                    {
+                        inActions = true;
+                        continue;
+                    }
+                }
+
+                MacroAction action = MacroActionFactory.CreateFromSerialized(line);
+                if (action != null)
+                    macro.Actions.Add(action);
+            }
+
+            return macro;
         }
 
         public static void ApplyHotKeysFromSettings()

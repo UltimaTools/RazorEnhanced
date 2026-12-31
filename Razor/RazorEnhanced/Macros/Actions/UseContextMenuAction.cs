@@ -60,19 +60,20 @@ namespace RazorEnhanced.Macros.Actions
 
         public override string Serialize()
         {
-            // Format: targetSerialOrAlias|menuIndex|menuName
-            return $"{Escape(TargetSerialOrAlias ?? "")}|{MenuIndex}|{Escape(MenuName ?? "")}";
+            // Format: UseContextMenu|targetSerialOrAlias|menuIndex|menuName
+            return $"UseContextMenu|{Escape(TargetSerialOrAlias ?? "")}|{MenuIndex}|{Escape(MenuName ?? "")}";
         }
 
         public override void Deserialize(string data)
         {
-            var parts = data.Split('|');
-            if (parts.Length >= 3)
+            // The menu name comes last, so any '|' it contains stays in it
+            var parts = data.Split(new[] { '|' }, 4);
+            if (parts.Length == 4)
             {
-                TargetSerialOrAlias = Unescape(parts[0]);
-                int.TryParse(parts[1], out int menuIndex);
+                TargetSerialOrAlias = Unescape(parts[1]);
+                int.TryParse(parts[2], out int menuIndex);
                 MenuIndex = menuIndex;
-                MenuName = Unescape(parts[2]);
+                MenuName = Unescape(parts[3]);
             }
         }
 
