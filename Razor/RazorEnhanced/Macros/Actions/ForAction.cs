@@ -29,7 +29,8 @@ namespace RazorEnhanced.Macros.Actions
 
         public override string Serialize()
         {
-            return $"For|{Iterations}|{CurrentIteration}";
+            // CurrentIteration is run state: persisting it would make a running macro look changed
+            return $"For|{Iterations}";
         }
 
         public override void Deserialize(string data)
@@ -46,15 +47,7 @@ namespace RazorEnhanced.Macros.Actions
                     Iterations = 1;
                 }
 
-                // Load current iteration if available
-                if (parts.Length >= 3 && int.TryParse(parts[2], out int currentIteration))
-                {
-                    CurrentIteration = currentIteration;
-                }
-                else
-                {
-                    CurrentIteration = 0;
-                }
+                CurrentIteration = 0;
             }
         }
 
